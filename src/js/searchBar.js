@@ -1,63 +1,121 @@
-const API_KEY = 'f110e770169ce8b0fb6c62491d2b9ebb';
-const BASE_URL = 'https://api.themoviedb.org/3/search/movie';
+export class SearchBar {
+  constructor(containerSelector, callbacks = {}) {
+    this.container = document.querySelector(containerSelector);
+    if (!this.container) {
+      console.error(`Container "${containerSelector}" bulunamadı!`);
+      return;
+    }
 
-const searchInput = document.querySelector('.catalog-search-input');
-const searchButton = document.querySelector('.catalog-search-button');
-const filmList = document.getElementById('filmList');
-const alertMessage = document.getElementById('alertMessage');
+    this.onSearch = callbacks.onSearch || (() => {});
+    this.onClear = callbacks.onClear || (() => {});
 
-const yearSelect = document.createElement('select');
-yearSelect.className = 'year-select';
-yearSelect.innerHTML = `<option value="">Year</option>`;
-for (let y = new Date().getFullYear(); y >= 1950; y--) {
-  yearSelect.innerHTML += `<option value="${y}">${y}</option>`;
-}
-document.querySelector('.search-container').appendChild(yearSelect);
+    this.searchQuery = '';
+    this.selectedYear = '';
 
-const clearButton = document.createElement('button');
-clearButton.textContent = '×';
-clearButton.className = 'clear-button';
-clearButton.style.display = 'none';
-document.querySelector('.search-container').appendChild(clearButton);
+    this.init();
+  }
 
-async function searchMovies(query, year) {
-  const url = `${BASE_URL}?api_key=${API_KEY}&query=${encodeURIComponent(query)}${year ? `&year=${year}` : ''}`;
-  const res = await fetch(url);
-  const data = await res.json();
+  init() {
+    this.render();
+    this.cacheElements();
+    this.attachEventListeners();
+  }
 
-  filmList.innerHTML = '';
-  if (data.results && data.results.length > 0) {
-    alertMessage.style.display = 'none';
-    data.results.forEach(movie => {
-      const item = document.createElement('div');
-      item.className = 'movie-item';
-      item.innerHTML = `
-        <h3>${movie.title}</h3>
-        <p>${movie.release_date || 'No release date available'}</p>
-        <p>${movie.overview || 'No description available'}</p>
-      `;
-      filmList.appendChild(item);
+  render() {
+    const currentYear = new Date().getFullYear();
+    const years = Array.from({ length: 50 }, (_, i) => currentYear - i);
+
+    this.container.innerHTML = `
+      <form class="search-form" id="searchForm">
+        <div class="search-input-wrapper">
+          <input
+            type="text"
+            class="search-input"
+            id="searchInput"
+            placeholder="Film ara..."
+            autocomplete="off"
+          />
+          <button
+            type="button"
+            class="clear-button hidden"
+            id="clearButton"
+            aria-label="Aramayı temizle"
+          >
+            ✕
+          </button>
+        </div>
+
+        <select class="year-select" id="yearSelect">
+          <option value="">Tüm Yıllar</option>
+          ${years.map(year => `<option value="${year}">${year}</option>`).join('')}
+        </select>
+
+        <button type="submit" class="search-button" id="searchButton">
+          Ara
+        </button>
+      </form>
+    `;
+  }
+
+  cacheElements() {
+    this.form = this.container.querySelector('#searchForm');
+    this.input = this.container.querySelector('#searchInput');
+    this.clearBtn = this.container.querySelector('#clearButton');
+    this.yearSelect = this.container.querySelector('#yearSelect');
+  }
+
+  attachEventListeners() {
+    this.form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.handleSubmit();
     });
-  } else {
-    alertMessage.style.display = 'block';
+
+    this.input.addEventListener('input', (e) => {
+      this.searchQuery = e.target.value;
+      this.toggleClearButton();
+
+      if (!this.searchQuery.trim()) {
+        this.handleClear();
+      }
+    });
+
+    this.clearBtn.addEventListener('click', () => {
+      this.handleClear();
+    });
+
+    this.yearSelect.addEventListener('change', (e) => {
+      this.selectedYear = e.target.value;
+      if (this.searchQuery.trim()) {
+        this.handleSubmit();
+      }
+    });
+  }
+
+  handleSubmit() {
+    const query = this.searchQuery.trim();
+    if (query) {
+      this.onSearch(query, this.selectedYear);
+    }
+  }
+
+  handleClear() {
+    this.searchQuery = '';
+    this.selectedYear = '';
+    this.input.value = '';
+    this.yearSelect.value = '';
+    this.toggleClearButton();
+    this.onClear();
+  }
+
+  toggleClearButton() {
+    if (this.searchQuery) {
+      this.clearBtn.classList.remove('hidden');
+    } else {
+      this.clearBtn.classList.add('hidden');
+    }
+  }
+
+  reset() {
+    this.handleClear();
   }
 }
-
-searchButton.addEventListener('click', () => {
-  const query = searchInput.value.trim();
-  const year = yearSelect.value;
-  if (query) {
-    searchMovies(query, year);
-  }
-});
-
-clearButton.addEventListener('click', () => {
-  searchInput.value = '';
-  clearButton.style.display = 'none';
-  filmList.innerHTML = '';
-  alertMessage.style.display = 'none';
-});
-
-searchInput.addEventListener('input', () => {
-  clearButton.style.display = searchInput.value.trim() ? 'inline-block' : 'none';
-});
